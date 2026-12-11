@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Escape Fit detection spike</title>
+<style>
+:root{--ink:#0A0C0F;--panel:#14171B;--line:rgba(236,234,228,.16);--text:#ECEAE4;--muted:#A5A8A0;--amber:#E2B04A;--red:#E5484D;--green:#8FCB9B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text);font:14px/1.45 Inter,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:.02em}
+p.lead{margin:0 0 14px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.stage{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.mirror{transform:scaleX(-1)}
+.badge{position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:6px;background:rgba(10,12,14,.8);font-size:12px;font-weight:600}
+.badge.ok{color:var(--green)}.badge.bad{color:var(--red)}
+.msg{position:absolute;left:0;right:0;bottom:0;padding:10px;background:linear-gradient(0deg,rgba(0,0,0,.8),transparent);font-size:13px;text-align:center}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+button,select,input[type=text]{font:inherit;color:var(--text);background:#1d2127;border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+button{cursor:pointer;font-weight:600}
+button.primary{background:var(--text);color:var(--ink);border:0}
+button:disabled{opacity:.4;cursor:default}
+label.file{display:inline-block;cursor:pointer;background:#1d2127;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-weight:600}
+label.file input{display:none}
+h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.big{font:600 44px/1 "Barlow Condensed",Inter,sans-serif}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-variant-numeric:tabular-nums;font-size:13px}
+.kv span:nth-child(odd){color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:500}
+.pass{color:var(--green)}.fail{color:var(--red)}
+textarea{width:100%;height:90px;background:#0e1013;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px monospace}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>Escape Fit detection spike</h1>
+<p class="lead">Checks whether MediaPipe Pose can recognise the five first-build moves from a front-facing camera. Video stays on this device. Targets: at least 90% of intended reps detected, under 5% false triggers, 30 fps, under about 150 ms per frame.</p>
+
+<div class="grid">
+  <div>
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="badge" class="badge bad">Not started</div>
+      <div id="msg" class="msg">Start the camera or load a video clip.</div>
+    </div>
+    <div class="row">
+      <button id="btnCam" class="primary">Start camera</button>
+      <label class="file">Load video clip<input id="file" type="file" accept="video/*"></label>
+      <button id="btnCal" disabled>Calibrate (stand still)</button>
+    </div>
+    <div class="row">
+      <select id="move">
+        <option value="squatJump">Squat jump</option>
+        <option value="lateralHop">Lateral hop</option>
+        <option value="highKnees">High knees</option>
+        <option value="lunge">Lunge step</option>
+        <option value="crunch">Standing crunch</option>
+        <option value="squat">Squat (reference)</option>
+      </select>
+      <label><input type="checkbox" id="mirror" checked> mirror view</label>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2>Live</h2>
+      <div class="row" style="margin:0 0 8px;align-items:end">
+        <div><div class="big" id="count">0</div><small>reps detected (live)</small></div>
+        <button id="btnReset">Reset</button>
+      </div>
+      <div class="kv" id="metrics"></div>
+    </div>
+    <div class="panel" style="margin-top:14px">
+      <h2>Trial</h2>
+      <div class="row" style="margin:0 0 8px">
+        <input type="text" id="tester" placeholder="Tester (e.g. A)" size="10">
+        <input type="text" id="light" placeholder="Lighting (e.g. dim lounge)" size="18">
+      </div>
+      <div class="row" style="margin:0">
+        <button id="btnStart" disabled>Start trial</button>
+        <button id="btnMark" disabled>I did one (Space)</button>
+        <button id="btnEnd" disabled>End trial</button>
+      </div>
+      <p><small>Start the trial, do the move, and tap "I did one" (or press Space) at the main moment of each rep: take-off for jumps, the lowest point for squats and lunges, the knee-up for crunches and high knees. Tap once per rep, and for high knees once per knee. End the trial to score it. Tap straight away; reps match if a detection lands within about a second of your tap.</small></p>
+      <div class="kv"><span>Intended reps</span><span id="tInt">0</span><span>Detected</span><span id="tDet">0</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" style="margin-top:14px">
+  <h2>Results</h2>
+  <table>
+    <thead><tr><th>Move</th><th>Tester</th><th>Lighting</th><th>Intended</th><th>Detected</th><th>Matched</th><th>Recall</th><th>False trig.</th><th>FPS</th><th>ms/frame</th></tr></thead>
+    <tbody id="results"><tr><td colspan="10"><small>No trials yet.</small></td></tr></tbody>
+  </table>
+  <div class="row"><button id="btnCsv" disabled>Show CSV</button><button id="btnDl" disabled>Download CSV</button><button id="btnTrace" disabled>Download trace</button></div>
+  <textarea id="csv" hidden readonly></textarea>
+</div>
+
+<div class="panel" style="margin-top:14px">
+  <h2>Notes</h2>
+  <small>Detection uses 2D joint positions relative to a calibrated standing pose, so stand about 2 m from the camera with the whole body in view and keep the phone still. Thresholds are first guesses and will need tuning per move. Camera access needs https, localhost or a file opened directly in Chrome; the page loads MediaPipe from jsDelivr and the lite pose model from Google storage, so it needs internet.</small>
+</div>
+</main>
+
+<script>
+// ==LOGIC-START==
+const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function angle(a,b,c){
+  const v1={x:a.x-b.x,y:a.y-b.y},v2={x:c.x-b.x,y:c.y-b.y};
+  const m=Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y)||1;
+  return Math.acos(Math.max(-1,Math.min(1,(v1.x*v2.x+v1.y*v2.y)/m)))*180/Math.PI;
+}
+function snapshot(lm){
+  const sh=mid(lm[11],lm[12]),hip=mid(lm[23],lm[24]);
+  return {hipX:hip.x,hipY:hip.y,L:dist(sh,hip)||0.2,knY:[lm[25].y,lm[26].y],anY:[lm[27].y,lm[28].y]};
+}
+function averageSnapshots(a){
+  const n=a.length,avg=k=>a.reduce((s,o)=>s+o[k],0)/n;
+  const avgPair=k=>[0,1].map(i=>a.reduce((s,o)=>s+o[k][i],0)/n);
+  return {hipX:avg('hipX'),hipY:avg('hipY'),L:avg('L'),knY:avgPair('knY'),anY:avgPair('anY')};
+}
+// All values are measured from the calibrated standing pose and divided by torso length.
+function metrics(lm,b){
+  const hip=mid(lm[23],lm[24]),anY=(lm[27].y+lm[28].y)/2,baseAn=(b.anY[0]+b.anY[1])/2,L=b.L;
+  return {
+    hipDrop:(hip.y-b.hipY)/L,                       // + = hips lower than standing
+    hipShift:(hip.x-b.hipX)/L,                      // sideways travel
+    ankleLift:(baseAn-anY)/L,                       // + = feet off the floor
+    kneeLift:[(b.knY[0]-lm[25].y)/L,(b.knY[1]-lm[26].y)/L],
+    ankleDiff:Math.abs(lm[27].y-lm[28].y)/L,        // front foot sits lower in the image in a lunge
+    crunch:Math.min(dist(lm[13],lm[26]),dist(lm[14],lm[25]))/L, // elbow to opposite knee
+    kneeAngle:(angle(lm[23],lm[25],lm[27])+angle(lm[24],lm[26],lm[28]))/2
+  };
+}
+const DETECTORS={
+  squat(){let s='up';return t=>m=>{
+    if(s==='up'&&m.hipDrop>0.22)s='down';
+    else if(s==='down'&&m.hipDrop<0.10){s='up';return true;}return false;};},
+  squatJump(){let s='ready',crouchT=-1e9;return t=>m=>{
+    if(m.hipDrop>0.15)crouchT=t;
+    if(s==='ready'&&t-crouchT<1500&&m.ankleLift>0.10&&m.hipDrop<0.08){s='air';crouchT=-1e9;return true;}
+    if(s==='air'&&m.ankleLift<0.04)s='ready';
+    return false;};},
+  // Counts each sideways swing: a rep is logged every time the hips travel at least 0.35 torso lengths
+  // away from the last turning point. Independent of where the player stood at calibration.
+  lateralHop(){let ref=null,dir=0;return t=>m=>{
+    const x=m.hipShift;
+    if(ref===null){ref=x;return false;}
+    if(dir===0){if(Math.abs(x-ref)>=0.35){dir=x>ref?1:-1;ref=x;return true;}return false;}
+    if(dir===1){if(x>ref)ref=x;else if(ref-x>=0.35){dir=-1;ref=x;return true;}}
+    else{if(x<ref)ref=x;else if(x-ref>=0.35){dir=1;ref=x;return true;}}
+    return false;};},
+  highKnees(){const arm=[true,true];return t=>m=>{
+    let rep=false;
+    for(let i=0;i<2;i++){
+      if(arm[i]&&m.kneeLift[i]>0.28){rep=true;arm[i]=false;}
+      else if(!arm[i]&&m.kneeLift[i]<0.12)arm[i]=true;}
+    return rep;};},
+  lunge(){let s='up';return t=>m=>{
+    if(s==='up'&&m.hipDrop>0.15&&m.ankleDiff>0.12)s='down';
+    else if(s==='down'&&m.hipDrop<0.07){s='up';return true;}return false;};},
+  crunch(){let arm=true;return t=>m=>{
+    if(arm&&m.crunch<0.4&&Math.max(...m.kneeLift)>0.15){arm=false;return true;}
+    if(!arm&&m.crunch>0.7)arm=true;return false;};}
+};
+function makeDetector(name,minGapMs=350){
+  const step=DETECTORS[name]();let last=-1e9;
+  return (m,t)=>{const hit=step(t)(m);if(hit&&t-last>=minGapMs){last=t;return true;}return false;};
+}
+// Match each intended rep (tap) to the first unused detection within -1500..+1000 ms of the tap.
+function score(intended,detected){
+  const used=new Set();let matched=0;
+  for(const i of intended){
+    const j=detected.findIndex((d,k)=>!used.has(k)&&d-i>=-1500&&d-i<=1000);
+    if(j>=0){used.add(j);matched++;}
+  }
+  const falseTrig=detected.length-matched;
+  return {matched,recall:intended.length?matched/intended.length:0,
+          falseRate:detected.length?falseTrig/detected.length:0};
+}
+// ==LOGIC-END==
+</script>
+
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+const WASM="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const MODEL="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const $=id=>document.getElementById(id);
+const video=$('video'),cv=$('overlay'),ctx=cv.getContext('2d');
+let landmarker=null,running=false,lastVideoTime=-1,base=null,calib=null,detector=null;
+let live=0,recording=false,intended=[],detected=[],trialFrames=0,trialInfer=0,trialStart=0;
+const rows=[],trace=[];let trialNo=0;const T=()=>performance.now()-trialStart;
+const rows2=null;let smooth=null,fpsAvg=0,inferAvg=0,lastFrameT=0,delegate='GPU';
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+const setMsg=t=>$('msg').textContent=t;
+const setBadge=(t,ok)=>{const b=$('badge');b.textContent=t;b.className='badge '+(ok?'ok':'bad');};
+
+async function loadModel(){
+  setMsg('Loading pose model…');
+  const fileset=await FilesetResolver.forVisionTasks(WASM);
+  const make=d=>PoseLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numPoses:1});
+  try{landmarker=await make('GPU');delegate='GPU';}
+  catch(e){landmarker=await make('CPU');delegate='CPU';}
+}
+async function ensureModel(){if(!landmarker){try{await loadModel();}catch(e){setMsg('Could not load the pose model: '+e.message+'. This page needs internet access.');throw e;}}}
+function resetDetector(){detector=makeDetector($('move').value);live=0;$('count').textContent=0;}
+
+$('btnCam').onclick=async()=>{
+  try{
+    await ensureModel();
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+    video.srcObject=stream;video.removeAttribute('src');await video.play();
+    startLoop();
+  }catch(e){setMsg('Camera unavailable: '+e.message+'. Try opening this file in Chrome, or load a video clip instead.');}
+};
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{await ensureModel();}catch{return;}
+  if(video.srcObject){video.srcObject.getTracks().forEach(t=>t.stop());video.srcObject=null;}
+  video.src=URL.createObjectURL(f);video.loop=true;await video.play();startLoop();
+};
+function applyMirror(){const on=$('mirror').checked&&!!video.srcObject;video.classList.toggle('mirror',on);cv.classList.toggle('mirror',on);}
+$('mirror').onchange=applyMirror;
+function startLoop(){
+  applyMirror();running=true;resetDetector();$('btnCal').disabled=false;
+  setMsg('Step back so your whole body is in view, then press Calibrate.');
+  if(!startLoop.on){startLoop.on=true;requestAnimationFrame(frame);}
+}
+function trackingOk(lm){
+  const k=[11,12,23,24,25,26,27,28];
+  return k.reduce((s,i)=>s+(lm[i].visibility??1),0)/k.length>0.5;
+}
+function frame(){
+  requestAnimationFrame(frame);
+  if(!running||video.readyState<2||video.currentTime===lastVideoTime)return;
+  lastVideoTime=video.currentTime;
+  if(cv.width!==video.videoWidth){cv.width=video.videoWidth;cv.height=video.videoHeight;}
+  const t0=performance.now();
+  const res=landmarker.detectForVideo(video,t0);
+  const dt=performance.now()-t0;
+  inferAvg=inferAvg?inferAvg*0.9+dt*0.1:dt;
+  if(lastFrameT){const f=1000/(t0-lastFrameT);fpsAvg=fpsAvg?fpsAvg*0.9+f*0.1:f;}
+  lastFrameT=t0;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const raw=res.landmarks&&res.landmarks[0];
+  if(!raw){setBadge('No person',false);paintMetrics(null);return;}
+  smooth=raw.map((p,i)=>smooth&&smooth[i]?{x:smooth[i].x*0.4+p.x*0.6,y:smooth[i].y*0.4+p.y*0.6,visibility:p.visibility}:{...p});
+  const lm=smooth,ok=trackingOk(lm);
+  draw(lm,ok);
+  setBadge(ok?'Tracking':'Tracking lost: step back',ok);
+  if(!ok){paintMetrics(null);return;}
+  if(calib){calib.push(snapshot(lm));return;}
+  if(!base){paintMetrics(null);return;}
+  const m=metrics(lm,base);
+  const hit=detector(m,t0);
+  if(hit){live++;$('count').textContent=live;
+    if(recording){detected.push(t0);$('tDet').textContent=detected.length;}}
+  if(recording)trace.push([trialNo,$('move').value,Math.round(T()),hit?'detect':'frame',m.hipDrop,m.hipShift,m.ankleLift,m.kneeLift[0],m.kneeLift[1],m.ankleDiff,m.crunch,m.kneeAngle].map(v=>typeof v==='number'&&!Number.isInteger(v)?v.toFixed(3):v).join(','));
+  if(recording){trialFrames++;trialInfer+=dt;trialFps.push(fpsAvg);}
+  paintMetrics(m);
+}
+const trialFps=[];
+function draw(lm,ok){
+  const w=cv.width,h=cv.height;
+  ctx.lineWidth=3;ctx.strokeStyle=ok?'rgba(236,234,228,.85)':'rgba(229,72,77,.8)';
+  for(const [a,b] of BONES){ctx.beginPath();ctx.moveTo(lm[a].x*w,lm[a].y*h);ctx.lineTo(lm[b].x*w,lm[b].y*h);ctx.stroke();}
+  for(const i of [0,11,12,13,14,15,16,23,24,25,26,27,28]){
+    ctx.fillStyle=(lm[i].visibility??1)>0.5?'#E2B04A':'#E5484D';
+    ctx.beginPath();ctx.arc(lm[i].x*w,lm[i].y*h,5,0,7);ctx.fill();}
+}
+function paintMetrics(m){
+  const f=(v,d=2)=>v==null?'-':v.toFixed(d);
+  const rowsHtml=[['FPS',f(fpsAvg,0)],['Inference ms',f(inferAvg,0)+' ('+delegate+')'],
+    ['Calibrated',base?'yes':'no']];
+  if(m){rowsHtml.push(['Hip drop',f(m.hipDrop)],['Hip shift',f(m.hipShift)],['Feet lift',f(m.ankleLift)],
+    ['Knee lift L / R',f(m.kneeLift[0])+' / '+f(m.kneeLift[1])],['Foot height diff',f(m.ankleDiff)],
+    ['Elbow to knee',f(m.crunch)],['Knee angle',f(m.kneeAngle,0)+'°']);}
+  $('metrics').innerHTML=rowsHtml.map(r=>`<span>${r[0]}</span><span>${r[1]}</span>`).join('');
+}
+$('move').onchange=resetDetector;
+$('btnReset').onclick=resetDetector;
+
+$('btnCal').onclick=()=>{
+  if(!running)return;
+  $('btnCal').disabled=true;base=null;
+  let n=3;setMsg('Stand still, arms by your sides. Starting in '+n+'…');
+  const tick=setInterval(()=>{
+    n--;
+    if(n>0){setMsg('Stand still, arms by your sides. Starting in '+n+'…');return;}
+    clearInterval(tick);calib=[];setMsg('Hold still…');
+    setTimeout(()=>{
+      const got=calib;calib=null;$('btnCal').disabled=false;
+      if(got.length<10){setMsg('Calibration failed: not enough tracked frames. Check your whole body is in view.');return;}
+      base=averageSnapshots(got);resetDetector();
+      $('btnStart').disabled=false;setMsg('Calibrated. Pick a move and start a trial, or just try the move.');
+    },2000);
+  },1000);
+};
+
+function setTrialUi(on){
+  $('btnStart').disabled=on||!base;$('btnMark').disabled=!on;$('btnEnd').disabled=!on;
+  $('move').disabled=on;$('btnCal').disabled=on||!running;
+}
+$('btnStart').onclick=()=>{
+  trialNo++;trialStart=performance.now();intended=[];detected=[];trialFrames=0;trialInfer=0;trialFps.length=0;recording=true;
+  $('tInt').textContent=0;$('tDet').textContent=0;resetDetector();setTrialUi(true);
+  setMsg('Trial running: do the move and tap "I did one" for each rep.');
+};
+function mark(){if(!recording)return;intended.push(performance.now());trace.push([trialNo,$('move').value,Math.round(T()),'mark','','','','','','','',''].join(','));$('tInt').textContent=intended.length;}
+$('btnMark').onclick=mark;
+addEventListener('keydown',e=>{if(e.code==='Space'&&recording&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();mark();}});
+$('btnEnd').onclick=()=>{
+  recording=false;setTrialUi(false);
+  const s=score(intended,detected);
+  const avgFps=trialFps.length?trialFps.reduce((a,b)=>a+b,0)/trialFps.length:0;
+  rows.push({move:$('move').selectedOptions[0].text,tester:$('tester').value||'-',light:$('light').value||'-',
+    intended:intended.length,detected:detected.length,matched:s.matched,recall:s.recall*100,
+    falseRate:s.falseRate*100,fps:avgFps,ms:trialFrames?trialInfer/trialFrames:0});
+  renderResults();setMsg('Trial scored. Adjust and run another, or recalibrate if you moved.');
+};
+function renderResults(){
+  $('results').innerHTML=rows.map(r=>`<tr><td>${r.move}</td><td>${esc(r.tester)}</td><td>${esc(r.light)}</td>
+    <td>${r.intended}</td><td>${r.detected}</td><td>${r.matched}</td>
+    <td class="${r.recall>=90?'pass':'fail'}">${r.recall.toFixed(0)}%</td>
+    <td class="${r.falseRate<5?'pass':'fail'}">${r.falseRate.toFixed(0)}%</td>
+    <td>${r.fps.toFixed(0)}</td><td>${r.ms.toFixed(0)}</td></tr>`).join('')||'<tr><td colspan="10"><small>No trials yet.</small></td></tr>';
+  $('btnCsv').disabled=$('btnDl').disabled=$('btnTrace').disabled=!rows.length;
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function csv(){
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  return ['move,tester,lighting,intended,detected,matched,recall_pct,false_trigger_pct,fps,infer_ms']
+    .concat(rows.map(r=>[q(r.move),q(r.tester),q(r.light),r.intended,r.detected,r.matched,r.recall.toFixed(1),r.falseRate.toFixed(1),r.fps.toFixed(1),r.ms.toFixed(1)].join(','))).join('\n');
+}
+$('btnCsv').onclick=()=>{const t=$('csv');t.hidden=false;t.value=csv();t.select();};
+$('btnTrace').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob(['trial,move,t_ms,type,hipDrop,hipShift,ankleLift,kneeLiftL,kneeLiftR,ankleDiff,crunch,kneeAngle\n'+trace.join('\n')],{type:'text/csv'}));
+  a.download='escapefit-detection-trace.csv';a.click();
+};
+$('btnDl').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));
+  a.download='escapefit-detection-trials.csv';a.click();
+};
+paintMetrics(null);
+</script>
+</body>
+</html>
