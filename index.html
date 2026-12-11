@@ -196,7 +196,8 @@ const DETECTORS={
     if(arm&&m.crunch<0.45*peak&&Math.max(...m.kneeLift)>0.15){arm=false;return true;}
     if(!arm&&m.crunch>0.7*peak)arm=true;return false;};}
 };
-function makeDetector(name,minGapMs=350){
+const MIN_GAP={highKnees:150};
+function makeDetector(name,minGapMs=MIN_GAP[name]??350){
   const step=DETECTORS[name]();let last=-1e9;
   return (m,t)=>{const hit=step(t)(m);if(hit&&t-last>=minGapMs){last=t;return true;}return false;};
 }
