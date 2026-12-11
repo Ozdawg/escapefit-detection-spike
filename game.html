@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Escape Fit prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0A0C0F;--panel:rgba(14,16,20,.92);--line:rgba(236,234,228,.16);--text:#ECEAE4;--muted:#A5A8A0;--amber:#E2B04A;--red:#E5484D;--green:#8FCB9B}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--text);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#app{position:fixed;inset:0}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cond{font-family:"Barlow Condensed",Inter,sans-serif;text-transform:uppercase;letter-spacing:.06em}
+/* HUD */
+#hud{position:absolute;inset:0;pointer-events:none}
+#topbar{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 14px 0;display:flex;align-items:center;gap:14px}
+#prog{font:600 16px "Barlow Condensed",sans-serif;letter-spacing:.08em;color:var(--muted);min-width:46px}
+#gapwrap{flex:1}
+#gapwrap span{font:600 11px "Barlow Condensed",sans-serif;letter-spacing:.16em;color:var(--muted)}
+#gapbar{height:4px;background:rgba(236,234,228,.18);border-radius:2px;margin-top:3px;overflow:hidden}
+#gapfill{display:block;height:100%;width:70%;background:var(--text);transition:width .25s,background .25s}
+#streak{font:600 18px "Barlow Condensed",sans-serif;letter-spacing:.06em;min-width:46px;text-align:right}
+#prompt{position:absolute;left:0;right:0;bottom:calc(9vh + env(safe-area-inset-bottom));text-align:center;padding:0 16px}
+#pVerb{font:700 clamp(38px,9vw,64px)/1 "Barlow Condensed",sans-serif;letter-spacing:.05em;text-transform:uppercase;text-shadow:0 2px 18px rgba(0,0,0,.8)}
+#pHint{color:var(--muted);margin-top:4px;text-shadow:0 1px 8px #000}
+#pPips{margin-top:10px;font-size:22px;letter-spacing:.3em;color:var(--text)}
+#pPips .on{color:var(--amber)}
+#pBar{margin:12px auto 0;width:min(70vw,360px);height:5px;background:rgba(236,234,228,.2);border-radius:3px;overflow:hidden}
+#pBarFill{display:block;height:100%;width:100%;background:var(--amber)}
+#hud.demo #prompt{bottom:calc(25vh + env(safe-area-inset-bottom))}
+#toast{position:absolute;left:0;right:0;top:36%;text-align:center;font:700 clamp(34px,8vw,56px) "Barlow Condensed",sans-serif;letter-spacing:.12em;text-transform:uppercase;opacity:0;transition:opacity .15s;text-shadow:0 2px 20px rgba(0,0,0,.8)}
+#toast.show{opacity:1}
+/* camera preview */
+#pip{position:absolute;left:12px;top:calc(56px + env(safe-area-inset-top));width:min(30vw,150px);aspect-ratio:3/4;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#000;transition:opacity .8s}
+#pip video,#pip canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mirror{transform:scaleX(-1)}
+#pipBadge{position:absolute;left:6px;top:6px;font:600 10px Inter;padding:2px 6px;border-radius:4px;background:rgba(0,0,0,.7)}
+.ok{color:var(--green)}.bad{color:var(--red)}
+/* screens */
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px calc(24px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(10,12,15,.55),rgba(10,12,15,.9));overflow:auto;text-align:center}
+.screen[hidden]{display:none}
+.screen h1{font:700 clamp(40px,10vw,68px)/1 "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;margin:0 0 6px}
+.screen h2{font:700 clamp(30px,7vw,46px)/1 "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase;margin:0 0 10px}
+.screen p{color:var(--muted);max-width:430px;margin:6px auto}
+.opts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+button{font:600 16px Inter,sans-serif;color:var(--text);background:#1d2127;border:1px solid var(--line);border-radius:10px;padding:14px 18px;min-height:50px;cursor:pointer;touch-action:manipulation}
+button.primary{background:var(--text);color:var(--ink);border:0}
+button.sel{border-color:var(--amber);color:var(--amber)}
+button:disabled{opacity:.4}
+.bigbtn{width:min(86vw,360px);margin-top:10px}
+label.chk{display:flex;align-items:center;gap:8px;color:var(--muted);margin:4px 0}
+label.chk input{width:20px;height:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;width:min(94vw,640px);margin:12px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;text-align:left}
+.card img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#111}
+.card div{padding:8px 10px}
+.card b{display:block;font:700 20px "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.card small{color:var(--muted)}
+#calVideoBox{position:relative;width:min(66vw,280px);aspect-ratio:3/4;border:2px solid var(--green);border-radius:12px;overflow:hidden;background:#000;margin:10px 0}
+#calVideoBox video,#calVideoBox canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#calBig{font:700 54px "Barlow Condensed",sans-serif;letter-spacing:.06em}
+#dbg{position:absolute;right:8px;bottom:8px;font:11px monospace;color:#9fe;background:rgba(0,0,0,.6);padding:4px 6px;border-radius:4px;pointer-events:none;white-space:pre}
+.stats{display:grid;grid-template-columns:auto auto;gap:4px 18px;margin:12px 0;font-variant-numeric:tabular-nums;text-align:left}
+.stats span:nth-child(odd){color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+
+  <div id="hud" hidden>
+    <div id="topbar">
+      <div id="prog">1/10</div>
+      <div id="gapwrap"><span>PURSUERS</span><div id="gapbar"><i id="gapfill"></i></div></div>
+      <div id="streak">x0</div>
+    </div>
+    <div id="prompt" hidden>
+      <div id="pVerb">SQUAT JUMP</div>
+      <div id="pHint"></div>
+      <div id="pPips"></div>
+      <div id="pBar"><i id="pBarFill"></i></div>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <div id="pip" hidden><video id="video" playsinline muted></video><canvas id="overlay"></canvas><div id="pipBadge" class="bad">No camera</div></div>
+
+  <!-- title -->
+  <div class="screen" id="sTitle">
+    <h1>Escape Fit</h1>
+    <p>Prototype. Do the move to clear each obstacle. Miss it and they close in.</p>
+    <div class="opts" id="optEnv"><button data-v="street" class="sel">Street</button><button data-v="tunnel">Tunnel</button></div>
+    <div class="opts" id="optTier"><button data-v="b" class="sel">Beginner</button><button data-v="i">Intermediate</button></div>
+    <label class="chk"><input type="checkbox" id="optQuiet"> Quiet mode (no jumping)</label>
+    <label class="chk"><input type="checkbox" id="optPip" checked> Keep camera preview on</label>
+    <button class="primary bigbtn" id="btnPlayCam">Start with camera</button>
+    <button class="bigbtn" id="btnPlayDemo">Try without camera (tap the pad)</button>
+    <p id="titleMsg" style="font-size:13px"></p>
+  </div>
+
+  <!-- briefing -->
+  <div class="screen" id="sBrief" hidden>
+    <h2>Briefing</h2>
+    <p id="briefSub">New moves this mission.</p>
+    <div class="cards" id="briefCards"></div>
+    <button class="primary bigbtn" id="btnBriefGo">Get in position</button>
+  </div>
+
+  <!-- calibration / resume -->
+  <div class="screen" id="sCalib" hidden>
+    <h2 id="calTitle">Get in position</h2>
+    <div id="calVideoBox"><video id="video2" playsinline muted></video><canvas id="overlay2"></canvas></div>
+    <div id="calBig">&nbsp;</div>
+    <p id="calMsg">Step back about 2 m so your whole body is in the frame.</p>
+    <button class="bigbtn" id="btnCalRetry" hidden>Try again</button>
+  </div>
+
+  <!-- paused: tracking lost -->
+  <div class="screen" id="sPause" hidden>
+    <h2 class="bad">We lost you</h2>
+    <p>Step back so your whole body is in view, with your feet visible and good light on you.</p>
+    <p id="pauseMsg">Waiting for tracking…</p>
+    <button class="primary bigbtn" id="btnResume" disabled>Resume</button>
+    <button class="bigbtn" id="btnQuit">Quit mission</button>
+  </div>
+
+  <!-- end -->
+  <div class="screen" id="sEnd" hidden>
+    <h2 id="endTitle">Escaped</h2>
+    <div class="stats" id="endStats"></div>
+    <button class="primary bigbtn" id="btnAgain">Play again</button>
+    <button class="bigbtn" id="btnRetry" hidden>Retry from checkpoint</button>
+    <button class="bigbtn" id="btnLog">Download session log</button>
+  </div>
+
+  <button id="demoPad" class="primary" hidden style="position:absolute;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));height:20vh;font-size:26px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;border-radius:14px;background:var(--amber)">Do the move</button>
+  <div id="dbg" hidden></div>
+</div>
+
+<script>
+
+const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function angle(a,b,c){
+  const v1={x:a.x-b.x,y:a.y-b.y},v2={x:c.x-b.x,y:c.y-b.y};
+  const m=Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y)||1;
+  return Math.acos(Math.max(-1,Math.min(1,(v1.x*v2.x+v1.y*v2.y)/m)))*180/Math.PI;
+}
+function snapshot(lm){
+  const sh=mid(lm[11],lm[12]),hip=mid(lm[23],lm[24]);
+  return {hipX:hip.x,hipY:hip.y,L:dist(sh,hip)||0.2,knY:[lm[25].y,lm[26].y],anY:[lm[27].y,lm[28].y]};
+}
+function averageSnapshots(a){
+  const n=a.length,avg=k=>a.reduce((s,o)=>s+o[k],0)/n;
+  const avgPair=k=>[0,1].map(i=>a.reduce((s,o)=>s+o[k][i],0)/n);
+  return {hipX:avg('hipX'),hipY:avg('hipY'),L:avg('L'),knY:avgPair('knY'),anY:avgPair('anY')};
+}
+// All values are measured from the calibrated standing pose and divided by torso length.
+function metrics(lm,b){
+  const hip=mid(lm[23],lm[24]),anY=(lm[27].y+lm[28].y)/2,baseAn=(b.anY[0]+b.anY[1])/2,L=b.L;
+  return {
+    hipDrop:(hip.y-b.hipY)/L,                       // + = hips lower than standing
+    hipShift:(hip.x-b.hipX)/L,                      // sideways travel
+    ankleLift:(baseAn-anY)/L,                       // + = feet off the floor
+    kneeLift:[(b.knY[0]-lm[25].y)/L,(b.knY[1]-lm[26].y)/L],
+    ankleDiff:Math.abs(lm[27].y-lm[28].y)/L,        // front foot sits lower in the image in a lunge
+    crunch:Math.min(dist(lm[13],lm[26]),dist(lm[14],lm[25]))/L, // elbow to opposite knee
+    kneeAngle:(angle(lm[23],lm[25],lm[27])+angle(lm[24],lm[26],lm[28]))/2
+  };
+}
+const DETECTORS={
+  squat(){let s='up';return t=>m=>{
+    if(s==='up'&&m.hipDrop>0.4)s='down';
+    else if(s==='down'&&m.hipDrop<0.10){s='up';return true;}return false;};},
+  squatJump(){let s='ready',crouchT=-1e9;return t=>m=>{
+    if(m.hipDrop>0.5)crouchT=t;
+    if(s==='ready'&&t-crouchT<1500&&m.ankleLift>0.15&&m.hipDrop<0.08){s='air';crouchT=-1e9;return true;}
+    if(s==='air'&&m.ankleLift<0.04)s='ready';
+    return false;};},
+  // Counts each sideways swing: a rep is logged every time the hips travel at least 0.35 torso lengths
+  // away from the last turning point. Independent of where the player stood at calibration.
+  lateralHop(){let dir=0,ref=0,buf=[];return t=>m=>{
+    const x=m.hipShift;
+    if(dir===0){buf.push([t,x]);while(buf.length&&t-buf[0][0]>1200)buf.shift();
+      const xs=buf.map(b=>b[1]);const lo=Math.min(...xs),hi=Math.max(...xs);
+      if(hi-lo>=0.45){dir=(x>=(hi+lo)/2)?1:-1;ref=x;buf=[];return true;}return false;}
+    if(dir===1){if(x>ref)ref=x;else if(ref-x>=0.45){dir=-1;ref=x;return true;}}
+    else{if(x<ref)ref=x;else if(x-ref>=0.45){dir=1;ref=x;return true;}}
+    return false;};},
+  highKnees(){const arm=[true,true];return t=>m=>{
+    let rep=false;
+    for(let i=0;i<2;i++){
+      if(arm[i]&&m.kneeLift[i]>0.5){rep=true;arm[i]=false;}
+      else if(!arm[i]&&m.kneeLift[i]<0.2)arm[i]=true;}
+    return rep;};},
+  lunge(){let s='up',md=0,ma=0;return t=>m=>{
+    if(s==='up'&&m.hipDrop>0.15){s='down';md=0;ma=0;}
+    if(s==='down'){md=Math.max(md,m.hipDrop);ma=Math.max(ma,m.ankleDiff);
+      if(m.hipDrop<0.07){s='up';return md>0.5&&ma>0.12;}}
+    return false;};},
+  // Elbow-to-opposite-knee distance is compared with its own recent peak (the open standing pose), so it works at any
+  // camera distance or aspect ratio: a rep is a drop below 45% of the peak while a knee is raised.
+  crunch(){let arm=true;const buf=[];return t=>m=>{
+    buf.push(m.crunch);if(buf.length>90)buf.shift();
+    const peak=Math.max(...buf);
+    if(buf.length<30)return false;
+    if(arm&&m.crunch<0.45*peak&&Math.max(...m.kneeLift)>0.15){arm=false;return true;}
+    if(!arm&&m.crunch>0.7*peak)arm=true;return false;};}
+};
+const MIN_GAP={highKnees:150};
+function makeDetector(name,minGapMs=MIN_GAP[name]??350){
+  const step=DETECTORS[name]();let last=-1e9;
+  return (m,t)=>{const hit=step(t)(m);if(hit&&t-last>=minGapMs){last=t;return true;}return false;};
+}
+// Match each intended rep (tap) to the first unused detection within -1500..+1000 ms of the tap.
+function score(intended,detected){
+  const used=new Set();let matched=0;
+  for(const i of intended){
+    const j=detected.findIndex((d,k)=>!used.has(k)&&d-i>=-1500&&d-i<=1000);
+    if(j>=0){used.add(j);matched++;}
+  }
+  const falseTrig=detected.length-matched;
+  return {matched,recall:intended.length?matched/intended.length:0,
+          falseRate:detected.length?falseTrig/detected.length:0};
+}
+
+</script>
+
+<script type="module">
+import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+const WASM="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
+const MODEL="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const $=id=>document.getElementById(id);
+const DEBUG=/[?&]debug/.test(location.search);
+
+/* ---------- content ---------- */
+const MOVES={
+  squatJump:{name:'Squat jump',hint:'Crouch low, jump, land softly',img:'assets/squatjump.jpg'},
+  lateralHop:{name:'Lateral hop',hint:'Hop side to side, one hop per swing',img:'assets/lateralhop.jpg'},
+  highKnees:{name:'High knees',hint:'Drive each knee to hip height',img:'assets/highknees.jpg'},
+  lunge:{name:'Lunge step',hint:'Step out, drop low, stand back up',img:'assets/lunge.jpg'},
+  crunch:{name:'Standing crunch',hint:'Knee to opposite elbow, hands behind head',img:'assets/crunch.jpg'},
+  squat:{name:'Squat',hint:'Sit back and down, then stand tall',img:null}
+};
+const OB={
+  bin:{label:'Bin',move:'squatJump',quiet:'squat',reps:{b:1,i:2}},
+  car:{label:'Parked car',move:'lunge',reps:{b:1,i:2}},
+  fence:{label:'Fence',move:'highKnees',reps:{b:4,i:7}},
+  traffic:{label:'Traffic',move:'lateralHop',reps:{b:2,i:4}},
+  pipe:{label:'Low pipe',move:'squat',reps:{b:1,i:2}},
+  gate:{label:'Low gate',move:'crunch',reps:{b:3,i:5}}
+};
+const ENVS={
+  street:{name:'Suburban street',img:'assets/street.jpg',seq:['bin','car','fence','traffic','gate','bin','fence','car','traffic','pipe']},
+  tunnel:{name:'Subway tunnel',img:'assets/tunnel.jpg',seq:['pipe','bin','gate','fence','car','traffic','pipe','gate','fence','bin']}
+};
+const TIER={b:{A:9.5,promptFrac:0.32,grace:1.0},i:{A:7.5,promptFrac:0.32,grace:0.8}};
+
+/* ---------- state ---------- */
+const G={state:'title',env:'street',tier:'b',quiet:false,keepPip:true,demo:false,
+  gap:70,streak:0,best:0,idx:0,seq:[],ob:null,rest:1.5,cleared:0,missed:0,early:0,log:[],
+  shake:0,time:0,hb:0,lostMs:0,okMs:0,outcome:''};
+let landmarker=null,streamOn=false,base=null,calibBuf=null,detector=null,smooth=null,lastVideoTime=-1,camReady=false;
+const bgImgs={};
+function loadBg(env){if(!bgImgs[env]){const im=new Image();im.src=ENVS[env].img;bgImgs[env]=im;}return bgImgs[env];}
+
+/* ---------- audio ---------- */
+let ac=null;
+function audio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();return ac;}
+function tone(f,d,type='sine',v=0.12,f2){const a=audio();if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,a.currentTime);if(f2)o.frequency.exponentialRampToValueAtTime(f2,a.currentTime+d);g.gain.setValueAtTime(v,a.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+d);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+d);}
+const sfx={rep:()=>tone(660,0.09,'triangle',0.08),clear:()=>{tone(520,0.12,'triangle',0.12);setTimeout(()=>tone(780,0.18,'triangle',0.12),90);},miss:()=>tone(140,0.35,'sawtooth',0.14,50),thump:()=>{tone(60,0.16,'sine',0.35,40);setTimeout(()=>tone(55,0.14,'sine',0.25,38),170);}};
+
+/* ---------- pose ---------- */
+const video=$('video'),ov=$('overlay'),octx=ov.getContext('2d');
+const video2=$('video2'),ov2=$('overlay2'),octx2=ov2.getContext('2d');
+const BONES=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28]];
+async function loadModel(){
+  const fileset=await FilesetResolver.forVisionTasks(WASM);
+  const make=d=>PoseLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numPoses:1});
+  try{landmarker=await make('GPU');}catch(e){landmarker=await make('CPU');}
+}
+async function startCamera(){
+  if(!landmarker)await loadModel();
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;await video.play();
+  video2.srcObject=stream;await video2.play();
+  video.classList.add('mirror');ov.classList.add('mirror');video2.classList.add('mirror');ov2.classList.add('mirror');
+  streamOn=true;camReady=true;
+}
+function trackingOk(lm){const k=[11,12,23,24,25,26,27,28];return k.reduce((s,i)=>s+(lm[i].visibility??1),0)/k.length>0.5;}
+function drawSkeleton(c,cv,lm,ok){
+  if(cv.width!==video.videoWidth){cv.width=video.videoWidth;cv.height=video.videoHeight;}
+  c.clearRect(0,0,cv.width,cv.height);if(!lm)return;
+  c.lineWidth=Math.max(3,cv.width/200);c.strokeStyle=ok?'#8FCB9B':'#E5484D';c.fillStyle=c.strokeStyle;
+  for(const [a,b] of BONES){c.beginPath();c.moveTo(lm[a].x*cv.width,lm[a].y*cv.height);c.lineTo(lm[b].x*cv.width,lm[b].y*cv.height);c.stroke();}
+  for(const i of [11,12,13,14,15,16,23,24,25,26,27,28]){c.beginPath();c.arc(lm[i].x*cv.width,lm[i].y*cv.height,c.lineWidth*1.2,0,7);c.fill();}
+}
+let lastM=null;
+function poseStep(dtMs){
+  if(!streamOn||!landmarker||video.readyState<2||video.currentTime===lastVideoTime)return;
+  lastVideoTime=video.currentTime;
+  const t0=performance.now();
+  const res=landmarker.detectForVideo(video,t0);
+  const raw=res.landmarks&&res.landmarks[0];
+  const badge=$('pipBadge');
+  if(!raw){drawSkeleton(octx,ov,null,false);drawSkeleton(octx2,ov2,null,false);badge.textContent='No person';badge.className='bad';trackLost(dtMs);return;}
+  smooth=raw.map((p,i)=>smooth&&smooth[i]?{x:smooth[i].x*0.4+p.x*0.6,y:smooth[i].y*0.4+p.y*0.6,visibility:p.visibility}:{...p});
+  const ok=trackingOk(smooth);
+  drawSkeleton(octx,ov,smooth,ok);drawSkeleton(octx2,ov2,smooth,ok);
+  badge.textContent=ok?'Tracking':'Step back';badge.className=ok?'ok':'bad';
+  if(!ok){trackLost(dtMs);return;}
+  G.lostMs=0;G.okMs+=dtMs;
+  if(calibBuf&&calibBuf.collecting)calibBuf.frames.push(snapshot(smooth));
+  if(base){
+    const m=metrics(smooth,base);lastM=m;
+    if(G.state==='play'&&detector&&G.ob&&G.ob.state==='approach'){if(detector(m,t0))onRep();}
+  }
+}
+function trackLost(dtMs){G.okMs=0;if(G.state==='play'){G.lostMs+=dtMs;if(G.lostMs>1500)pauseGame();}}
+
+/* ---------- screens ---------- */
+const SCREENS=['sTitle','sBrief','sCalib','sPause','sEnd'];
+function show(id){for(const s of SCREENS)$(s).hidden=(s!==id);$('hud').hidden=!(id===null||id==='sPause');}
+function hideAll(){for(const s of SCREENS)$(s).hidden=true;}
+
+/* ---------- title ---------- */
+function bindOpts(id,key){$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>{$(id).querySelectorAll('button').forEach(x=>x.classList.remove('sel'));b.classList.add('sel');G[key]=b.dataset.v;if(key==='env')loadBg(G.env);});}
+bindOpts('optEnv','env');bindOpts('optTier','tier');
+$('btnPlayCam').onclick=async()=>{
+  G.quiet=$('optQuiet').checked;G.keepPip=$('optPip').checked;G.demo=false;audio();
+  $('titleMsg').textContent='Loading pose model and camera…';$('btnPlayCam').disabled=true;
+  try{await startCamera();$('titleMsg').textContent='';goBrief();}
+  catch(e){$('titleMsg').textContent='Camera unavailable: '+e.message+'. Use https, or try without the camera.';}
+  $('btnPlayCam').disabled=false;
+};
+$('btnPlayDemo').onclick=()=>{G.quiet=$('optQuiet').checked;G.keepPip=false;G.demo=true;audio();goBrief();};
+
+/* ---------- briefing ---------- */
+function buildSeq(){return ENVS[G.env].seq.map(k=>{const d=OB[k];const move=(G.quiet&&d.quiet)?d.quiet:d.move;return {type:k,move,need:d.reps[G.tier]};});}
+function goBrief(){
+  loadBg(G.env);G.seq=buildSeq();
+  const moves=[...new Set(G.seq.map(s=>s.move))];
+  $('briefSub').textContent=ENVS[G.env].name+', '+G.seq.length+' obstacles. Each shows the move you need.';
+  $('briefCards').innerHTML=moves.map(m=>`<div class="card">${MOVES[m].img?`<img src="${MOVES[m].img}" alt="">`:''}<div><b>${MOVES[m].name}</b><small>${MOVES[m].hint}</small></div></div>`).join('');
+  $('btnBriefGo').textContent=G.demo?'Start mission':'Get in position';
+  G.state='brief';show('sBrief');
+}
+$('btnBriefGo').onclick=()=>{audio();if(G.demo){startMission();}else runCalibration('Get in position',startMission);};
+
+/* ---------- calibration ---------- */
+let calTimer=null;
+function runCalibration(title,done){
+  G.state='calib';show('sCalib');$('calTitle').textContent=title;$('btnCalRetry').hidden=true;
+  base=null;calibBuf={collecting:false,frames:[]};G.okMs=0;
+  let phase='wait',phaseT=performance.now(),count=3;
+  $('calBig').textContent='';$('calMsg').textContent='Step back about 2 m so your whole body is in the frame.';
+  clearInterval(calTimer);
+  calTimer=setInterval(()=>{
+    const now=performance.now();
+    if(phase==='wait'){
+      if(G.okMs>1000){phase='count';phaseT=now;count=3;$('calBig').textContent=count;$('calMsg').textContent='Stand tall, arms by your sides.';}
+    }else if(phase==='count'){
+      if(G.okMs<300){phase='wait';$('calBig').textContent='';$('calMsg').textContent='Step back about 2 m so your whole body is in the frame.';return;}
+      if(now-phaseT>=1000){phaseT=now;count--;if(count>0)$('calBig').textContent=count;else{phase='hold';calibBuf.frames=[];calibBuf.collecting=true;$('calBig').textContent='Hold still';}}
+    }else if(phase==='hold'){
+      if(now-phaseT>=2000){
+        clearInterval(calTimer);calibBuf.collecting=false;
+        if(calibBuf.frames.length<10){$('calBig').textContent='';$('calMsg').textContent='Not enough tracking. Check your whole body is in view.';$('btnCalRetry').hidden=false;$('btnCalRetry').onclick=()=>runCalibration(title,done);return;}
+        base=averageSnapshots(calibBuf.frames);calibBuf=null;sfx.clear();done();
+      }
+    }
+  },100);
+}
+
+/* ---------- mission ---------- */
+function startMission(){
+  G.gap=70;G.streak=0;G.best=0;G.idx=0;G.ob=null;G.rest=1.5;G.cleared=0;G.missed=0;G.early=0;G.log=[];G.shake=0;G.time=0;G.lostMs=0;G.okMs=0;G.hb=0;detector=null;
+  G.state='play';hideAll();$('hud').hidden=false;$('hud').classList.toggle('demo',G.demo);$('demoPad').hidden=!G.demo;
+  $('pip').hidden=G.demo;
+  updateHud();
+}
+function spawn(){
+  const s=G.seq[G.idx],tier=TIER[G.tier];
+  G.ob={n:G.idx+1,type:s.type,move:s.move,need:s.need,got:0,t:0,A:tier.A,promptAt:tier.A*tier.promptFrac,grace:tier.grace,state:'approach',tState:0,reps:[],early:0,first:null,p:0};
+  detector=G.demo?null:makeDetector(s.move);
+}
+function onRep(){
+  const ob=G.ob;if(!ob||ob.state!=='approach')return;
+  if(ob.t<ob.promptAt){ob.early++;G.early++;return;}
+  ob.got++;ob.reps.push(Math.round(ob.t*1000));if(ob.first===null)ob.first=Math.round((ob.t-ob.promptAt)*1000);
+  sfx.rep();
+}
+function resolve(clear){
+  const ob=G.ob;
+  G.log.push({n:ob.n,obstacle:ob.type,move:ob.move,need:ob.need,got:ob.got,outcome:clear?'clear':'miss',first:ob.first??'',clearMs:clear?Math.round((ob.t-ob.promptAt)*1000):'',window:Math.round((ob.A+ob.grace-ob.promptAt)*1000),early:ob.early,reps:ob.reps.join(' ')});
+  ob.state=clear?'clearing':'hit';ob.tState=0;
+  if(clear){G.cleared++;G.gap=Math.min(100,G.gap+10+Math.min(G.streak,5)*1.5);G.streak++;G.best=Math.max(G.best,G.streak);sfx.clear();toast('Cleared','var(--green)');}
+  else{G.missed++;G.gap-=28;G.streak=0;G.shake=1;sfx.miss();toast('They are closing in','var(--red)');}
+  G.idx++;
+}
+function toast(t,c){const e=$('toast');e.textContent=t;e.style.color=c;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),900);}
+function update(dt){
+  if(G.state!=='play')return;
+  G.time+=dt;G.shake=Math.max(0,G.shake-dt*1.6);
+  const danger=1-G.gap/100;
+  if(danger>0.35){G.hb-=dt;if(G.hb<=0){sfx.thump();G.hb=1.2-0.8*danger;}}
+  const ob=G.ob;
+  if(!ob){
+    G.gap=Math.min(100,G.gap+0.5*dt);G.rest-=dt;
+    if(G.rest<=0){if(G.idx>=G.seq.length){endMission(true);return;}spawn();}
+  }else if(ob.state==='approach'){
+    ob.t+=dt;ob.p=Math.min(1,ob.t/ob.A);
+    if(ob.got>=ob.need)resolve(true);
+    else if(ob.t>=ob.A+ob.grace)resolve(false);
+  }else{
+    ob.tState+=dt;
+    if(ob.state==='clearing')ob.p=1+ob.tState*1.4;
+    if(ob.tState>(ob.state==='clearing'?0.7:0.6)){G.ob=null;detector=null;G.rest=1.4;if(G.gap<=0){endMission(false);return;}}
+  }
+  updateHud();
+}
+function updateHud(){
+  $('prog').textContent=Math.min(G.idx+(G.ob&&G.ob.state==='approach'?1:0),G.seq.length)+'/'+G.seq.length;
+  const g=Math.max(0,Math.min(100,G.gap));
+  $('gapfill').style.width=g+'%';$('gapfill').style.background=g<30?'var(--red)':g<55?'var(--amber)':'var(--text)';
+  $('streak').textContent='x'+G.streak;
+  const ob=G.ob,pr=$('prompt');
+  if(ob&&ob.state==='approach'&&ob.t>=ob.promptAt){
+    pr.hidden=false;
+    if(pr.dataset.n!==String(ob.n)){pr.dataset.n=ob.n;$('pVerb').textContent=MOVES[ob.move].name;$('pHint').textContent=MOVES[ob.move].hint;}
+    $('pPips').innerHTML=Array.from({length:ob.need},(_,i)=>`<span class="${i<ob.got?'on':''}">${i<ob.got?'●':'○'}</span>`).join('');
+    const left=Math.max(0,1-(ob.t-ob.promptAt)/(ob.A+ob.grace-ob.promptAt));
+    $('pBarFill').style.width=(left*100)+'%';$('pBarFill').style.background=left<0.25?'var(--red)':'var(--amber)';
+  }else pr.hidden=true;
+  // camera preview: shown for the first three obstacles, then fades out unless the player keeps it on
+  const pipOn=G.keepPip||(G.cleared+G.missed)<3;
+  $('pip').style.opacity=pipOn?1:0;
+}
+function endMission(escaped){
+  G.state='end';G.outcome=escaped?'escaped':'caught';$('demoPad').hidden=true;
+  $('endTitle').textContent=escaped?'Escaped':'Caught';$('endTitle').className=escaped?'ok':'bad';
+  const tot=G.cleared+G.missed;
+  $('endStats').innerHTML=`<span>Obstacles cleared</span><span>${G.cleared} / ${G.seq.length}</span><span>Missed</span><span>${G.missed}</span><span>Best streak</span><span>${G.best}</span><span>Early moves (before the prompt)</span><span>${G.early}</span><span>Time</span><span>${Math.round(G.time)} s</span>`;
+  $('btnRetry').hidden=escaped;show('sEnd');$('pip').hidden=true;
+}
+$('btnAgain').onclick=()=>{G.state='title';show('sTitle');};
+$('btnRetry').onclick=()=>{G.gap=60;G.streak=0;G.ob=null;G.rest=1.5;G.state='play';hideAll();$('hud').hidden=false;$('demoPad').hidden=!G.demo;$('pip').hidden=G.demo;};
+$('btnLog').onclick=()=>{
+  const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const head='env,tier,quiet,n,obstacle,move,need,got,outcome,first_rep_ms_after_prompt,clear_ms_after_prompt,window_ms,early_reps,rep_times_ms';
+  const rows=G.log.map(r=>[G.env,G.tier,G.quiet,r.n,r.obstacle,r.move,r.need,r.got,r.outcome,r.first,r.clearMs,r.window,r.early,q(r.reps)].join(','));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([head+'\n'+rows.join('\n')],{type:'text/csv'}));a.download='escapefit-game-session.csv';a.click();
+};
+
+/* ---------- pause on tracking lost ---------- */
+function pauseGame(){
+  G.state='paused';show('sPause');$('pip').hidden=true;$('btnResume').disabled=true;
+}
+$('btnResume').onclick=()=>{
+  runCalibration('Back in position',()=>{
+    const ob=G.ob;if(ob&&ob.state==='approach'){ob.t=Math.max(0,ob.promptAt-0.8);ob.got=0;detector=makeDetector(ob.move);}
+    G.state='play';G.lostMs=0;hideAll();$('hud').hidden=false;$('pip').hidden=false;
+  });
+};
+$('btnQuit').onclick=()=>{G.state='title';$('pip').hidden=true;show('sTitle');};
+setInterval(()=>{if(G.state==='paused'){const ok=G.okMs>1000;$('btnResume').disabled=!ok;$('pauseMsg').textContent=ok?'Tracking is back.':'Waiting for tracking…';}},200);
+
+/* ---------- demo pad / keyboard ---------- */
+function demoRep(e){if(e)e.preventDefault();if(G.state==='play')onRep();}
+$('demoPad').addEventListener('pointerdown',demoRep);
+addEventListener('keydown',e=>{if(e.code==='Space'&&(G.demo||DEBUG))demoRep(e);});
+
+/* ---------- rendering ---------- */
+const scene=$('scene'),sc=scene.getContext('2d');
+let W=0,H=0;
+function resize(){const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;scene.width=W*d;scene.height=H*d;sc.setTransform(d,0,0,d,0,0);}
+addEventListener('resize',resize);resize();
+const noise=document.createElement('canvas');noise.width=noise.height=128;
+{const nc=noise.getContext('2d'),id=nc.createImageData(128,128);for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255;}nc.putImageData(id,0,0);}
+const HZ=0.5;
+function drawBg(t){
+  const im=loadBg(G.env);
+  sc.fillStyle='#050607';sc.fillRect(0,0,W,H);
+  if(im.complete&&im.naturalWidth){
+    const bob=Math.sin(t*5.2)*(G.state==='play'?1:0.2),zoom=1.04+0.012*Math.sin(t*2.6)+(G.state==='play'?0.01*Math.sin(t*0.4):0);
+    const s=Math.max(W/im.naturalWidth,H/im.naturalHeight)*zoom;
+    const w=im.naturalWidth*s,h=im.naturalHeight*s;
+    sc.drawImage(im,(W-w)/2,(H-h)/2+bob*H*0.004,w,h);
+  }
+  // running streaks on the ground
+  if(G.state==='play'){
+    const sp=0.55;
+    for(let k=0;k<7;k++){
+      const p=(((t*sp)+k/7)%1),e=Math.pow(p,2.0);
+      const y=H*HZ+(H*0.98-H*HZ)*e,half=W*0.55*e;
+      sc.fillStyle='rgba(236,234,228,'+(0.05*e)+')';sc.fillRect(W/2-half,y,half*2,Math.max(1,3*e));
+    }
+  }
+  const vg=sc.createRadialGradient(W/2,H*0.55,Math.min(W,H)*0.25,W/2,H*0.55,Math.max(W,H)*0.75);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,0.65)');sc.fillStyle=vg;sc.fillRect(0,0,W,H);
+}
+function drawChasers(t){
+  const danger=Math.max(0,1-G.gap/100);if(G.state!=='play'&&G.state!=='paused'||danger<0.12)return;
+  const a=Math.pow(danger,1.4)*0.55,ph=Math.floor(t*4)%2;
+  const g1=sc.createLinearGradient(0,0,W*0.45,0);g1.addColorStop(0,`rgba(229,72,77,${ph?a:a*0.25})`);g1.addColorStop(1,'rgba(229,72,77,0)');
+  sc.fillStyle=g1;sc.fillRect(0,0,W*0.45,H);
+  const g2=sc.createLinearGradient(W,0,W*0.55,0);g2.addColorStop(0,`rgba(70,110,229,${ph?a*0.25:a})`);g2.addColorStop(1,'rgba(70,110,229,0)');
+  sc.fillStyle=g2;sc.fillRect(W*0.55,0,W*0.45,H);
+}
+/* obstacle shapes: x = centre, y = ground contact, w = nominal width */
+function rim(path){sc.strokeStyle='rgba(226,176,74,0.45)';sc.lineWidth=Math.max(1,sc.canvas.width/1500);sc.stroke(path);}
+function drawBin(x,y,w){const bw=w*0.46,bh=w*0.6,top=y-bh;sc.fillStyle='#16191d';const p=new Path2D();p.moveTo(x-bw*0.5,top);p.lineTo(x+bw*0.5,top);p.lineTo(x+bw*0.42,y);p.lineTo(x-bw*0.42,y);p.closePath();sc.fill(p);rim(p);
+  sc.fillStyle='#0d0f12';sc.fillRect(x-bw*0.56,top-bh*0.08,bw*1.12,bh*0.1);
+  sc.strokeStyle='rgba(0,0,0,.5)';for(let i=-2;i<=2;i++){sc.beginPath();sc.moveTo(x+i*bw*0.2,top+bh*0.05);sc.lineTo(x+i*bw*0.17,y-bh*0.03);sc.stroke();}}
+function drawCar(x,y,w,flip){const cw=w*1.0,ch=w*0.4,top=y-ch;sc.fillStyle='#14171b';const p=new Path2D();
+  p.moveTo(x-cw*0.5,y-ch*0.15);p.lineTo(x-cw*0.5,y-ch*0.55);p.lineTo(x-cw*0.32,y-ch*0.62);p.lineTo(x-cw*0.2,top);p.lineTo(x+cw*0.2,top);p.lineTo(x+cw*0.32,y-ch*0.62);p.lineTo(x+cw*0.5,y-ch*0.55);p.lineTo(x+cw*0.5,y-ch*0.15);p.closePath();sc.fill(p);rim(p);
+  sc.fillStyle='#22282f';sc.fillRect(x-cw*0.17,top+ch*0.07,cw*0.34,ch*0.26);
+  sc.fillStyle='#0b0c0e';for(const s of [-1,1]){sc.beginPath();sc.arc(x+s*cw*0.3,y-ch*0.1,ch*0.22,0,7);sc.fill();}
+  sc.fillStyle='rgba(255,220,150,.8)';for(const s of [-1,1])sc.fillRect(x+s*cw*0.42-cw*0.04,y-ch*0.52,cw*0.08,ch*0.1);}
+function drawFence(x,y,w){const fw=w*1.0,fh=w*0.58,top=y-fh;sc.fillStyle='#0f1114';
+  for(const s of [-0.5,-0.17,0.17,0.5])sc.fillRect(x+s*fw-fw*0.012,top,fw*0.024,fh);
+  sc.fillRect(x-fw*0.5,top,fw,fh*0.03);
+  sc.strokeStyle='rgba(180,184,190,0.28)';sc.lineWidth=Math.max(1,fw/300);
+  for(let i=-12;i<=12;i++){sc.beginPath();sc.moveTo(x+i*fw*0.04,top);sc.lineTo(x+i*fw*0.04+fh*0.5,y);sc.stroke();sc.beginPath();sc.moveTo(x+i*fw*0.04,top);sc.lineTo(x+i*fw*0.04-fh*0.5,y);sc.stroke();}}
+function drawTraffic(x,y,w){drawCar(x-w*0.55,y,w*0.62);drawCar(x+w*0.55,y,w*0.62);}
+function drawPipe(x,y,w){const py=y-w*0.5,r=w*0.07;sc.fillStyle='#101215';sc.fillRect(x-w*0.5,y-w*0.62,w*0.03,w*0.62);sc.fillRect(x+w*0.47,y-w*0.62,w*0.03,w*0.62);
+  const g=sc.createLinearGradient(0,py-r,0,py+r);g.addColorStop(0,'#3a4046');g.addColorStop(0.45,'#1a1d21');g.addColorStop(1,'#0b0c0e');sc.fillStyle=g;sc.fillRect(x-w*0.52,py-r,w*1.04,r*2);
+  sc.fillStyle='rgba(226,176,74,.35)';sc.fillRect(x-w*0.52,py-r,w*1.04,Math.max(1,r*0.12));}
+function drawGate(x,y,w){const gh=w*0.55,gy=y-gh;sc.fillStyle='#101215';sc.fillRect(x-w*0.5,gy,w*0.04,gh);sc.fillRect(x+w*0.46,gy,w*0.04,gh);
+  const bh=w*0.07,by=y-gh*0.62;sc.save();sc.beginPath();sc.rect(x-w*0.5,by,w,bh);sc.clip();for(let i=-20;i<20;i++){sc.fillStyle=i%2?'#d9d5cc':'#8b2b2d';sc.beginPath();sc.moveTo(x+i*w*0.06,by);sc.lineTo(x+i*w*0.06+w*0.04,by);sc.lineTo(x+i*w*0.06+w*0.04-bh*0.6,by+bh);sc.lineTo(x+i*w*0.06-bh*0.6,by+bh);sc.fill();}sc.restore();
+  sc.strokeStyle='rgba(226,176,74,.4)';sc.strokeRect(x-w*0.5,by,w,bh);}
+const DRAW={bin:drawBin,car:drawCar,fence:drawFence,traffic:drawTraffic,pipe:drawPipe,gate:drawGate};
+function drawObstacle(){
+  const ob=G.ob;if(!ob)return;
+  let p=ob.p;const e=Math.pow(Math.min(p,1.6),1.5);
+  const ground=H*HZ+(H*0.95-H*HZ)*Math.min(e,1.35);
+  const w=W*(ob.type==='bin'?0.9:0.85)*Math.max(0.03,e);
+  let alpha=Math.min(1,p*5);
+  if(ob.state==='clearing')alpha=Math.max(0,1-ob.tState/0.6);
+  if(ob.state==='hit')alpha=Math.max(0,1-ob.tState/0.6);
+  sc.save();sc.globalAlpha=alpha;
+  if(ob.state==='clearing')sc.translate(0,ob.tState*H*0.35);
+  DRAW[ob.type](W/2,ground,w);
+  sc.restore();
+  if(ob.state==='hit'){sc.fillStyle=`rgba(229,72,77,${0.35*(1-ob.tState/0.6)})`;sc.fillRect(0,0,W,H);}
+  if(ob.state==='clearing'){sc.fillStyle=`rgba(143,203,155,${0.12*(1-ob.tState/0.7)})`;sc.fillRect(0,0,W,H);}
+}
+let lastTs=0;
+function loop(ts){
+  requestAnimationFrame(loop);
+  const dtMs=lastTs?Math.min(100,ts-lastTs):16;lastTs=ts;const dt=dtMs/1000,t=ts/1000;
+  poseStep(dtMs);
+  update(dt);
+  sc.save();
+  if(G.shake>0)sc.translate((Math.random()-0.5)*G.shake*16,(Math.random()-0.5)*G.shake*16);
+  drawBg(t);drawObstacle();drawChasers(t);
+  sc.restore();
+  // film grain
+  sc.globalAlpha=0.05;sc.globalCompositeOperation='overlay';sc.drawImage(noise,0,0,128,128,-(Math.random()*128)|0,-(Math.random()*128)|0,W+128,H+128);sc.globalAlpha=1;sc.globalCompositeOperation='source-over';
+  if(DEBUG&&lastM){const d=$('dbg');d.hidden=false;d.textContent=['hipDrop '+lastM.hipDrop.toFixed(2),'hipShift '+lastM.hipShift.toFixed(2),'ankleLift '+lastM.ankleLift.toFixed(2),'knee '+lastM.kneeLift.map(v=>v.toFixed(2)).join(' '),'crunch '+lastM.crunch.toFixed(2),'state '+G.state].join('\n');}
+}
+requestAnimationFrame(loop);
+window.__G=G;window.__tick=update;
+</script>
+</body>
+</html>
