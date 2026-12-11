@@ -256,7 +256,7 @@ const ENVS={
   street:{name:'Suburban street',img:'assets/street.jpg',seq:['bin','car','fence','traffic','gate','bin','fence','car','traffic','pipe']},
   tunnel:{name:'Subway tunnel',img:'assets/tunnel.jpg',seq:['pipe','bin','gate','fence','car','traffic','pipe','gate','fence','bin']}
 };
-const TIER={b:{A:9.5,promptFrac:0.32,grace:1.0},i:{A:7.5,promptFrac:0.32,grace:0.8}};
+const TIER={b:{A:9.5,promptFrac:0,grace:1.0},i:{A:7.5,promptFrac:0,grace:0.8}};
 
 /* ---------- state ---------- */
 const G={state:'title',env:'street',tier:'b',quiet:false,keepPip:true,demo:false,
@@ -378,7 +378,7 @@ function runCalibration(title,done){
 function startMission(){
   G.gap=70;G.streak=0;G.best=0;G.idx=0;G.ob=null;G.rest=1.5;G.cleared=0;G.missed=0;G.early=0;G.log=[];G.shake=0;G.time=0;G.lostMs=0;G.okMs=0;G.hb=0;detector=null;
   G.state='play';hideAll();$('hud').hidden=false;$('hud').classList.toggle('demo',G.demo);$('demoPad').hidden=!G.demo;
-  $('pip').hidden=G.demo;
+  $('pip').hidden=G.demo;G.rest=3;
   updateHud();
 }
 function spawn(){
@@ -417,7 +417,7 @@ function update(dt){
   }else{
     ob.tState+=dt;
     if(ob.state==='clearing')ob.p=1+ob.tState*1.4;
-    if(ob.tState>(ob.state==='clearing'?0.7:0.6)){G.ob=null;detector=null;G.rest=1.4;if(G.gap<=0){endMission(false);return;}}
+    if(ob.tState>(ob.state==='clearing'?0.7:0.6)){G.ob=null;detector=null;G.rest=2.6;if(G.gap<=0){endMission(false);return;}}
   }
   updateHud();
 }
@@ -433,6 +433,11 @@ function updateHud(){
     $('pPips').innerHTML=Array.from({length:ob.need},(_,i)=>`<span class="${i<ob.got?'on':''}">${i<ob.got?'●':'○'}</span>`).join('');
     const left=Math.max(0,1-(ob.t-ob.promptAt)/(ob.A+ob.grace-ob.promptAt));
     $('pBarFill').style.width=(left*100)+'%';$('pBarFill').style.background=left<0.25?'var(--red)':'var(--amber)';
+  }else if(!ob&&G.state==='play'&&G.idx<G.seq.length){
+    // announce the next move during the rest beat so the player can get ready
+    const nx=G.seq[G.idx];pr.hidden=false;pr.dataset.n='next'+G.idx;
+    $('pVerb').textContent=MOVES[nx.move].name;$('pHint').textContent='Next: get ready ('+nx.need+(nx.need>1?' reps':' rep')+')';
+    $('pPips').innerHTML='';$('pBarFill').style.width='0%';
   }else pr.hidden=true;
   // camera preview: shown for the first three obstacles, then fades out unless the player keeps it on
   const pipOn=G.keepPip||(G.cleared+G.missed)<3;
