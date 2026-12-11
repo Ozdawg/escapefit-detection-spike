@@ -165,8 +165,8 @@ const DETECTORS={
     if(s==='up'&&m.hipDrop>0.22)s='down';
     else if(s==='down'&&m.hipDrop<0.10){s='up';return true;}return false;};},
   squatJump(){let s='ready',crouchT=-1e9;return t=>m=>{
-    if(m.hipDrop>0.15)crouchT=t;
-    if(s==='ready'&&t-crouchT<1500&&m.ankleLift>0.10&&m.hipDrop<0.08){s='air';crouchT=-1e9;return true;}
+    if(m.hipDrop>0.5)crouchT=t;
+    if(s==='ready'&&t-crouchT<1500&&m.ankleLift>0.15&&m.hipDrop<0.08){s='air';crouchT=-1e9;return true;}
     if(s==='air'&&m.ankleLift<0.04)s='ready';
     return false;};},
   // Counts each sideways swing: a rep is logged every time the hips travel at least 0.35 torso lengths
@@ -181,8 +181,8 @@ const DETECTORS={
   highKnees(){const arm=[true,true];return t=>m=>{
     let rep=false;
     for(let i=0;i<2;i++){
-      if(arm[i]&&m.kneeLift[i]>0.28){rep=true;arm[i]=false;}
-      else if(!arm[i]&&m.kneeLift[i]<0.12)arm[i]=true;}
+      if(arm[i]&&m.kneeLift[i]>0.5){rep=true;arm[i]=false;}
+      else if(!arm[i]&&m.kneeLift[i]<0.2)arm[i]=true;}
     return rep;};},
   lunge(){let s='up';return t=>m=>{
     if(s==='up'&&m.hipDrop>0.15&&m.ankleDiff>0.12)s='down';
