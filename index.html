@@ -171,10 +171,11 @@ const DETECTORS={
     return false;};},
   // Counts each sideways swing: a rep is logged every time the hips travel at least 0.35 torso lengths
   // away from the last turning point. Independent of where the player stood at calibration.
-  lateralHop(){let ref=null,dir=0;return t=>m=>{
+  lateralHop(){let dir=0,ref=0,buf=[];return t=>m=>{
     const x=m.hipShift;
-    if(ref===null){ref=x;return false;}
-    if(dir===0){if(Math.abs(x-ref)>=0.45){dir=x>ref?1:-1;ref=x;return true;}return false;}
+    if(dir===0){buf.push([t,x]);while(buf.length&&t-buf[0][0]>1200)buf.shift();
+      const xs=buf.map(b=>b[1]);const lo=Math.min(...xs),hi=Math.max(...xs);
+      if(hi-lo>=0.45){dir=(x>=(hi+lo)/2)?1:-1;ref=x;buf=[];return true;}return false;}
     if(dir===1){if(x>ref)ref=x;else if(ref-x>=0.45){dir=-1;ref=x;return true;}}
     else{if(x<ref)ref=x;else if(x-ref>=0.45){dir=1;ref=x;return true;}}
     return false;};},
