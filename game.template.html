@@ -61,7 +61,7 @@ label.chk input{width:20px;height:20px}
 #calVideoBox{position:relative;width:min(66vw,280px);aspect-ratio:3/4;border:2px solid var(--green);border-radius:12px;overflow:hidden;background:#000;margin:10px 0}
 #calVideoBox video,#calVideoBox canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #calBig{font:700 54px "Barlow Condensed",sans-serif;letter-spacing:.06em}
-#dbg{position:absolute;right:8px;bottom:8px;font:11px monospace;color:#9fe;background:rgba(0,0,0,.6);padding:4px 6px;border-radius:4px;pointer-events:none;white-space:pre}
+#debugInfo{position:absolute;right:8px;bottom:8px;font:11px monospace;color:#9fe;background:rgba(0,0,0,.6);padding:4px 6px;border-radius:4px;pointer-events:none;white-space:pre}
 .stats{display:grid;grid-template-columns:auto auto;gap:4px 18px;margin:12px 0;font-variant-numeric:tabular-nums;text-align:left}
 .stats span:nth-child(odd){color:var(--muted)}
 </style>
@@ -136,7 +136,7 @@ label.chk input{width:20px;height:20px}
   </div>
 
   <button id="demoPad" class="primary" hidden style="position:absolute;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));height:20vh;font-size:26px;font-family:'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;border-radius:14px;background:var(--amber)">Do the move</button>
-  <div id="dbg" hidden></div>
+  <div id="debugInfo" hidden></div>
 </div>
 
 <script>
@@ -474,7 +474,7 @@ function loop(ts){
   sc.restore();
   // film grain
   sc.globalAlpha=0.05;sc.globalCompositeOperation='overlay';sc.drawImage(noise,0,0,128,128,-(Math.random()*128)|0,-(Math.random()*128)|0,W+128,H+128);sc.globalAlpha=1;sc.globalCompositeOperation='source-over';
-  if(DEBUG&&lastM){const d=$('dbg');d.hidden=false;d.textContent=['hipDrop '+lastM.hipDrop.toFixed(2),'hipShift '+lastM.hipShift.toFixed(2),'ankleLift '+lastM.ankleLift.toFixed(2),'knee '+lastM.kneeLift.map(v=>v.toFixed(2)).join(' '),'crunch '+lastM.crunch.toFixed(2),'state '+G.state].join('\n');}
+  if(DEBUG&&lastM){const d=$('debugInfo');d.hidden=false;d.textContent=['hipDrop '+lastM.hipDrop.toFixed(2),'hipShift '+lastM.hipShift.toFixed(2),'ankleLift '+lastM.ankleLift.toFixed(2),'knee '+lastM.kneeLift.map(v=>v.toFixed(2)).join(' '),'crunch '+lastM.crunch.toFixed(2),'state '+G.state].join('\n');}
 }
 requestAnimationFrame(loop);
 window.__G=G;window.__tick=update;
