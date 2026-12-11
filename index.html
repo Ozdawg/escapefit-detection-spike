@@ -170,9 +170,14 @@ const DETECTORS={
   lunge(){let s='up';return t=>m=>{
     if(s==='up'&&m.hipDrop>0.15&&m.ankleDiff>0.12)s='down';
     else if(s==='down'&&m.hipDrop<0.07){s='up';return true;}return false;};},
-  crunch(){let arm=true;return t=>m=>{
-    if(arm&&m.crunch<0.4&&Math.max(...m.kneeLift)>0.15){arm=false;return true;}
-    if(!arm&&m.crunch>0.7)arm=true;return false;};}
+  // Elbow-to-opposite-knee distance is compared with its own recent peak (the open standing pose), so it works at any
+  // camera distance or aspect ratio: a rep is a drop below 45% of the peak while a knee is raised.
+  crunch(){let arm=true;const buf=[];return t=>m=>{
+    buf.push(m.crunch);if(buf.length>90)buf.shift();
+    const peak=Math.max(...buf);
+    if(buf.length<30)return false;
+    if(arm&&m.crunch<0.45*peak&&Math.max(...m.kneeLift)>0.15){arm=false;return true;}
+    if(!arm&&m.crunch>0.7*peak)arm=true;return false;};}
 };
 function makeDetector(name,minGapMs=350){
   const step=DETECTORS[name]();let last=-1e9;
