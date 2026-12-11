@@ -338,10 +338,15 @@ function setTrialUi(on){
   $('move').disabled=on;$('btnCal').disabled=on||!running;
 }
 $('btnStart').onclick=()=>{
+  $('btnStart').disabled=true;$('btnCal').disabled=true;$('move').disabled=true;
+  let n=5;setMsg('Get in position. Starting in '+n+'…');
+  const tk=setInterval(()=>{n--;if(n>0){setMsg('Get in position. Starting in '+n+'…');return;}clearInterval(tk);beginTrial();},1000);
+};
+function beginTrial(){
   trialNo++;trialStart=performance.now();intended=[];detected=[];trialFrames=0;trialInfer=0;trialFps.length=0;recording=true;
   $('tInt').textContent=0;$('tDet').textContent=0;resetDetector();setTrialUi(true);mk.textContent='TAP';
-  setMsg('Trial running: do the move and tap "I did one" for each rep.');
-};
+  setMsg('Trial running: do the move and tap the pad for each rep.');
+}
 function mark(){if(!recording)return;intended.push(performance.now());trace.push([trialNo,$('move').value,Math.round(T()),'mark','','','','','','','',''].join(','));$('tInt').textContent=intended.length;}
 const mk=$('btnMark');
 mk.addEventListener('pointerdown',e=>{e.preventDefault();if(!recording)return;mark();mk.classList.add('hit');mk.textContent='✓ '+intended.length;if(navigator.vibrate)navigator.vibrate(15);});
