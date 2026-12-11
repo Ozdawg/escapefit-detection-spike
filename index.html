@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Escape Fit detection spike</title>
 <style>
 :root{--ink:#0A0C0F;--panel:#14171B;--line:rgba(236,234,228,.16);--text:#ECEAE4;--muted:#A5A8A0;--amber:#E2B04A;--red:#E5484D;--green:#8FCB9B}
@@ -37,6 +37,21 @@ th{color:var(--muted);font-weight:500}
 .pass{color:var(--green)}.fail{color:var(--red)}
 textarea{width:100%;height:90px;background:#0e1013;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px monospace}
 small{color:var(--muted)}
+
+html,body{touch-action:manipulation;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,.file{touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#dock{margin:10px 0 0}
+#dock .small{display:flex;gap:8px}
+#dock .small button{flex:1}
+#btnMark{width:100%;margin:0 0 8px}
+@media(max-width:900px){
+  main{padding-bottom:46vh}
+  #dock{position:fixed;left:0;right:0;bottom:0;margin:0;z-index:20;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(10,12,15,.96);border-top:1px solid var(--line)}
+  #btnMark{height:30vh;min-height:150px;font:700 28px/1.1 "Barlow Condensed",Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;background:var(--amber);color:var(--ink);border:0;border-radius:14px}
+  #btnMark:disabled{background:#2a2e34;color:var(--muted)}
+  #btnMark.hit{background:var(--green)}
+  #dock .small button{height:56px;font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -85,10 +100,12 @@ small{color:var(--muted)}
         <input type="text" id="tester" placeholder="Tester (e.g. A)" size="10">
         <input type="text" id="light" placeholder="Lighting (e.g. dim lounge)" size="18">
       </div>
-      <div class="row" style="margin:0">
-        <button id="btnStart" disabled>Start trial</button>
-        <button id="btnMark" disabled>I did one (Space)</button>
-        <button id="btnEnd" disabled>End trial</button>
+      <div id="dock">
+        <button id="btnMark" disabled>I did one</button>
+        <div class="small">
+          <button id="btnStart" disabled>Start trial</button>
+          <button id="btnEnd" disabled>End trial</button>
+        </div>
       </div>
       <p><small>Start the trial, do the move, and tap "I did one" (or press Space) at the main moment of each rep: take-off for jumps, the lowest point for squats and lunges, the knee-up for crunches and high knees. Tap once per rep, and for high knees once per knee. End the trial to score it. Tap straight away; reps match if a detection lands within about a second of your tap.</small></p>
       <div class="kv"><span>Intended reps</span><span id="tInt">0</span><span>Detected</span><span id="tDet">0</span></div>
@@ -319,14 +336,20 @@ function setTrialUi(on){
 }
 $('btnStart').onclick=()=>{
   trialNo++;trialStart=performance.now();intended=[];detected=[];trialFrames=0;trialInfer=0;trialFps.length=0;recording=true;
-  $('tInt').textContent=0;$('tDet').textContent=0;resetDetector();setTrialUi(true);
+  $('tInt').textContent=0;$('tDet').textContent=0;resetDetector();setTrialUi(true);mk.textContent='TAP';
   setMsg('Trial running: do the move and tap "I did one" for each rep.');
 };
 function mark(){if(!recording)return;intended.push(performance.now());trace.push([trialNo,$('move').value,Math.round(T()),'mark','','','','','','','',''].join(','));$('tInt').textContent=intended.length;}
-$('btnMark').onclick=mark;
+const mk=$('btnMark');
+mk.addEventListener('pointerdown',e=>{e.preventDefault();if(!recording)return;mark();mk.classList.add('hit');mk.textContent='✓ '+intended.length;if(navigator.vibrate)navigator.vibrate(15);});
+const up=()=>mk.classList.remove('hit');
+mk.addEventListener('pointerup',up);mk.addEventListener('pointercancel',up);mk.addEventListener('pointerleave',up);
+mk.addEventListener('contextmenu',e=>e.preventDefault());
+mk.addEventListener('click',e=>e.preventDefault());
+['gesturestart','dblclick'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault()));
 addEventListener('keydown',e=>{if(e.code==='Space'&&recording&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){e.preventDefault();mark();}});
 $('btnEnd').onclick=()=>{
-  recording=false;setTrialUi(false);
+  recording=false;setTrialUi(false);mk.textContent='I did one';
   const s=score(intended,detected);
   const avgFps=trialFps.length?trialFps.reduce((a,b)=>a+b,0)/trialFps.length:0;
   rows.push({move:$('move').selectedOptions[0].text,tester:$('tester').value||'-',light:$('light').value||'-',
