@@ -69,6 +69,7 @@ label.chk input{width:20px;height:20px}
 <body>
 <div id="app">
   <canvas id="scene"></canvas>
+  <video id="roadVid" muted playsinline preload="auto" style="position:fixed;left:-9999px;width:2px;height:2px"></video>
 
   <div id="hud" hidden>
     <div id="topbar">
@@ -168,7 +169,7 @@ const OB={
   gate:{label:'Low gate',move:'crunch',reps:{b:3,i:5}}
 };
 const ENVS={
-  street:{name:'Suburban street',img:'assets/street.jpg',seq:['bin','car','fence','traffic','gate','bin','fence','car','traffic','pipe']},
+  street:{name:'Suburban street',img:'assets/street_clear.jpg',clips:{bin:{src:'assets/video/street_bin_approach_s.mp4',dur:8.0}},seq:['bin','bin','bin','bin','bin','bin']},
   tunnel:{name:'Subway tunnel',img:'assets/tunnel.jpg',seq:['pipe','bin','gate','fence','car','traffic','pipe','gate','fence','bin']}
 };
 const TIER={b:{A:9.5,promptFrac:0,grace:1.0},i:{A:7.5,promptFrac:0,grace:0.8}};
@@ -179,13 +180,16 @@ const G={state:'title',env:'street',tier:'b',quiet:false,keepPip:true,demo:false
   shake:0,time:0,hb:0,lostMs:0,okMs:0,outcome:''};
 let landmarker=null,streamOn=false,base=null,calibBuf=null,detector=null,smooth=null,lastVideoTime=-1,camReady=false;
 const bgImgs={};
+const roadVid=$('roadVid');const RATE=0.9;
+function clipFor(type){const c=ENVS[G.env].clips;return c&&c[type]||null;}
 function loadBg(env){if(!bgImgs[env]){const im=new Image();im.src=ENVS[env].img;bgImgs[env]=im;}return bgImgs[env];}
 
 /* ---------- audio ---------- */
 let ac=null;
 function audio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();return ac;}
 function tone(f,d,type='sine',v=0.12,f2){const a=audio();if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,a.currentTime);if(f2)o.frequency.exponentialRampToValueAtTime(f2,a.currentTime+d);g.gain.setValueAtTime(v,a.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+d);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+d);}
-const sfx={rep:()=>tone(660,0.09,'triangle',0.08),clear:()=>{tone(520,0.12,'triangle',0.12);setTimeout(()=>tone(780,0.18,'triangle',0.12),90);},miss:()=>tone(140,0.35,'sawtooth',0.14,50),thump:()=>{tone(60,0.16,'sine',0.35,40);setTimeout(()=>tone(55,0.14,'sine',0.25,38),170);}};
+function step(v){const a=audio();if(!a)return;const n=Math.floor(a.sampleRate*0.07),b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2.2);const src=a.createBufferSource();src.buffer=b;const f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=900;const g=a.createGain();g.gain.value=v;src.connect(f).connect(g).connect(a.destination);src.start();}
+const sfx={step:()=>step(0.16),rep:()=>tone(660,0.09,'triangle',0.08),clear:()=>{tone(520,0.12,'triangle',0.12);setTimeout(()=>tone(780,0.18,'triangle',0.12),90);},miss:()=>tone(140,0.35,'sawtooth',0.14,50),thump:()=>{tone(60,0.16,'sine',0.35,40);setTimeout(()=>tone(55,0.14,'sine',0.25,38),170);}};
 
 /* ---------- pose ---------- */
 const video=$('video'),ov=$('overlay'),octx=ov.getContext('2d');
@@ -299,6 +303,10 @@ function startMission(){
 function spawn(){
   const s=G.seq[G.idx],tier=TIER[G.tier];
   G.ob={n:G.idx+1,type:s.type,move:s.move,need:s.need,got:0,t:0,A:tier.A,promptAt:tier.A*tier.promptFrac,grace:tier.grace,state:'approach',tState:0,reps:[],early:0,first:null,p:0};
+  const cl=clipFor(s.type);
+  if(cl){G.ob.clip=cl;G.ob.A=cl.dur/RATE;G.ob.ff=false;
+    if(!roadVid.src.endsWith(cl.src))roadVid.src=cl.src;
+    try{roadVid.currentTime=0;}catch(e){}roadVid.playbackRate=RATE;roadVid.play().catch(()=>{});}
   detector=G.demo?null:makeDetector(s.move);
 }
 function onRep(){
@@ -310,14 +318,14 @@ function onRep(){
 function resolve(clear){
   const ob=G.ob;
   G.log.push({n:ob.n,obstacle:ob.type,move:ob.move,need:ob.need,got:ob.got,outcome:clear?'clear':'miss',first:ob.first??'',clearMs:clear?Math.round((ob.t-ob.promptAt)*1000):'',window:Math.round((ob.A+ob.grace-ob.promptAt)*1000),early:ob.early,reps:ob.reps.join(' ')});
-  ob.state=clear?'clearing':'hit';ob.tState=0;
+  ob.state=clear?'clearing':'hit';ob.tState=0;if(ob.clip&&clear){try{roadVid.playbackRate=4;}catch(e){}}
   if(clear){G.cleared++;G.gap=Math.min(100,G.gap+10+Math.min(G.streak,5)*1.5);G.streak++;G.best=Math.max(G.best,G.streak);sfx.clear();toast('Cleared','var(--green)');}
   else{G.missed++;G.gap-=28;G.streak=0;G.shake=1;sfx.miss();toast('They are closing in','var(--red)');}
   G.idx++;
 }
 function toast(t,c){const e=$('toast');e.textContent=t;e.style.color=c;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),900);}
 function update(dt){
-  if(G.state!=='play')return;
+  if(G.state!=='play'){if(!roadVid.paused)roadVid.pause();return;}
   G.time+=dt;G.shake=Math.max(0,G.shake-dt*1.6);
   const danger=1-G.gap/100;
   if(danger>0.35){G.hb-=dt;if(G.hb<=0){sfx.thump();G.hb=1.2-0.8*danger;}}
@@ -326,13 +334,19 @@ function update(dt){
     G.gap=Math.min(100,G.gap+0.5*dt);G.rest-=dt;
     if(G.rest<=0){if(G.idx>=G.seq.length){endMission(true);return;}spawn();}
   }else if(ob.state==='approach'){
-    ob.t+=dt;ob.p=Math.min(1,ob.t/ob.A);
+    ob.t+=dt;ob.p=ob.clip?Math.min(1,roadVid.currentTime/ob.clip.dur):Math.min(1,ob.t/ob.A);
+    if(ob.clip&&roadVid.paused&&!roadVid.ended)roadVid.play().catch(()=>{});
     if(ob.got>=ob.need)resolve(true);
     else if(ob.t>=ob.A+ob.grace)resolve(false);
   }else{
     ob.tState+=dt;
+    if(ob.clip&&ob.state==='clearing'){
+      const atEnd=roadVid.ended||roadVid.currentTime>=ob.clip.dur-0.1||ob.tState>2.5;
+      if(atEnd){ob.jump=(ob.jump||0)+dt;roadVid.pause();}
+    }
     if(ob.state==='clearing')ob.p=1+ob.tState*1.4;
-    if(ob.tState>(ob.state==='clearing'?0.7:0.6)){G.ob=null;detector=null;G.rest=2.6;if(G.gap<=0){endMission(false);return;}}
+    const done=ob.clip&&ob.state==='clearing'?(ob.jump||0)>0.7:ob.tState>(ob.state==='clearing'?0.7:0.6);
+    if(done){roadVid.pause();G.ob=null;detector=null;G.rest=2.6;if(G.gap<=0){endMission(false);return;}}
   }
   updateHud();
 }
@@ -399,12 +413,12 @@ function resize(){const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHe
 addEventListener('resize',resize);resize();
 const noise=document.createElement('canvas');noise.width=noise.height=128;
 {const nc=noise.getContext('2d'),id=nc.createImageData(128,128);for(let i=0;i<id.data.length;i+=4){const v=Math.random()*255;id.data[i]=id.data[i+1]=id.data[i+2]=v;id.data[i+3]=255;}nc.putImageData(id,0,0);}
-const HZ=0.5;
+const HZ=0.5;const STRIDE_HZ=2.3;let lastStridePh=0;
 function drawBg(t){
   const im=loadBg(G.env);
   sc.fillStyle='#050607';sc.fillRect(0,0,W,H);
   if(im.complete&&im.naturalWidth){
-    const bob=Math.sin(t*5.2)*(G.state==='play'?1:0.2),zoom=1.04+0.012*Math.sin(t*2.6)+(G.state==='play'?0.01*Math.sin(t*0.4):0);
+    const sph=(t*STRIDE_HZ)%1,bob=G.state==='play'?(Math.abs(Math.sin(Math.PI*sph))*2-1):Math.sin(t*5.2)*0.2,zoom=1.04+0.012*Math.sin(t*2.6)+(G.state==='play'?0.01*Math.sin(t*0.4):0);
     const s=Math.max(W/im.naturalWidth,H/im.naturalHeight)*zoom;
     const w=im.naturalWidth*s,h=im.naturalHeight*s;
     sc.drawImage(im,(W-w)/2,(H-h)/2+bob*H*0.004,w,h);
@@ -452,8 +466,21 @@ function drawGate(x,y,w){const gh=w*0.55,gy=y-gh;sc.fillStyle='#101215';sc.fillR
   const bh=w*0.07,by=y-gh*0.62;sc.save();sc.beginPath();sc.rect(x-w*0.5,by,w,bh);sc.clip();for(let i=-20;i<20;i++){sc.fillStyle=i%2?'#d9d5cc':'#8b2b2d';sc.beginPath();sc.moveTo(x+i*w*0.06,by);sc.lineTo(x+i*w*0.06+w*0.04,by);sc.lineTo(x+i*w*0.06+w*0.04-bh*0.6,by+bh);sc.lineTo(x+i*w*0.06-bh*0.6,by+bh);sc.fill();}sc.restore();
   sc.strokeStyle='rgba(226,176,74,.4)';sc.strokeRect(x-w*0.5,by,w,bh);}
 const DRAW={bin:drawBin,car:drawCar,fence:drawFence,traffic:drawTraffic,pipe:drawPipe,gate:drawGate};
+function drawClip(ob,t){
+  const v=roadVid;if(v.readyState<2)return;
+  let a=Math.min(1,ob.t/0.45),zoom=1.04,lift=0;
+  if(ob.state==='clearing'){const k=Math.min(1,(ob.jump||0)/0.7);zoom=1.04+0.5*k*k;lift=-Math.sin(k*Math.PI)*H*0.06+k*H*0.12;a=1-Math.max(0,(k-0.55)/0.45);}
+  if(ob.state==='hit'){a=Math.max(0,1-ob.tState/0.6);}
+  const ph=(t*STRIDE_HZ)%1,bob=Math.abs(Math.sin(Math.PI*ph))*H*0.012-H*0.006,sway=Math.sin(Math.PI*2*ph*0.5)*W*0.004;
+  const s=Math.max(W/v.videoWidth,H/v.videoHeight)*zoom,w=v.videoWidth*s,h=v.videoHeight*s;
+  sc.save();sc.globalAlpha=a;sc.drawImage(v,(W-w)/2+sway,(H-h)/2+bob+lift,w,h);sc.restore();
+}
 function drawObstacle(){
   const ob=G.ob;if(!ob)return;
+  if(ob.clip){drawClip(ob,performance.now()/1000);
+    if(ob.state==='hit'){sc.fillStyle=`rgba(229,72,77,${0.35*(1-ob.tState/0.6)})`;sc.fillRect(0,0,W,H);}
+    if(ob.state==='clearing'){sc.fillStyle=`rgba(143,203,155,${0.12*(1-ob.tState/0.7)})`;sc.fillRect(0,0,W,H);}
+    return;}
   let p=ob.p;const e=Math.pow(Math.min(p,1.6),1.5);
   const ground=H*HZ+(H*0.95-H*HZ)*Math.min(e,1.35);
   const w=W*(ob.type==='bin'?0.9:0.85)*Math.max(0.03,e);
@@ -473,6 +500,7 @@ function loop(ts){
   const dtMs=lastTs?Math.min(100,ts-lastTs):16;lastTs=ts;const dt=dtMs/1000,t=ts/1000;
   poseStep(dtMs);
   update(dt);
+  if(G.state==='play'){const ph=(t*STRIDE_HZ)%1;if(ph<lastStridePh)sfx.step();lastStridePh=ph;}
   sc.save();
   if(G.shake>0)sc.translate((Math.random()-0.5)*G.shake*16,(Math.random()-0.5)*G.shake*16);
   drawBg(t);drawObstacle();drawChasers(t);
